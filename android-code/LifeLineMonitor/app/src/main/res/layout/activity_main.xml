@@ -31,6 +31,7 @@
                     android:text="@string/temperature"
                     android:textColor="@color/black"
                     android:textSize="20sp"
+                    app:drawableTint="@color/red"
                     android:textStyle="bold"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
