@@ -3,27 +3,56 @@ package com.projects.lifelinemonitor;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.ImageButton;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
+import com.github.mikephil.charting.charts.LineChart;
+import com.github.mikephil.charting.components.Description;
+import com.github.mikephil.charting.data.Entry;
+import com.github.mikephil.charting.data.LineData;
+import com.github.mikephil.charting.data.LineDataSet;
 import com.projects.lifelinemonitor.models.ChannelSnapshot;
 import com.projects.lifelinemonitor.models.FieldValue;
 import com.projects.lifelinemonitor.retrofit.ChannelService;
 import com.projects.lifelinemonitor.retrofit.RetrofitClient;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Objects;
 
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
 public class MainActivity extends AppCompatActivity {
-    private TextView tvTemperature, tvHeartRate, tvBloodPressure, tvBloodOxygen;
-    private TextView tvLastUpdateTime, tvTempLastReadingTime, tvHeartRateLastReadingTime,
-            tvBloodOxygenLastReadingTime, tvBloodPressureLastReadingTime;
-    private String lastUpdateTime, lastReadingTime;
+    private LineChart lineChart;
+
+    private TextView tvTemperature, tvHeartRate, tvOxygen;
+    private TextView tvLastUpdateTime, tvGreeting, tvECG;
+    private String lastUpdateTime;
+    Spinner spinnerFilter;
+    String[] options = {"Temperature", "Heart Rate", "Oxygen", "ECG"};
+    ArrayAdapter<String> adapter;
+    String selected;
+    private RecyclerView rvHistory;
+    private HistoryAdapter historyAdapter;
+    private List<HistoryItem> historyList;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,20 +61,13 @@ public class MainActivity extends AppCompatActivity {
         initializations();
         requestNotificationPermission();
         getDataFromServer();
-        /**
-         * Temperature 20 C
-         * Blood Pressure SYS, DIA, PUL
-         * Blood Oxygen 20 %
-         * Heart Rate
-         * ECG
-         */
+
     }
 
     private void getDataFromServer() {
         ChannelService channelService = RetrofitClient.getChannelService();
 
-        Call<ChannelSnapshot> call = channelService.getChannelSnapshot(
-                "bc7f9aaf-4f08-4ffc-8942-e3a8f9622f9a", 1);
+        Call<ChannelSnapshot> call = channelService.getChannelSnapshot("bc7f9aaf-4f08-4ffc-8942-e3a8f9622f9a", 1, 20);
 
         call.enqueue(new Callback<ChannelSnapshot>() {
             @Override
@@ -55,38 +77,95 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 ChannelSnapshot snap = response.body();
+                FieldValue ecg = Objects.requireNonNull(snap.getFields().get("ecg")).get(0);
+                FieldValue temp = Objects.requireNonNull(snap.getFields().get("temperature")).get(0);
+                FieldValue spo2 = Objects.requireNonNull(snap.getFields().get("blood_oxygen")).get(0);
+                FieldValue hr = Objects.requireNonNull(snap.getFields().get("heart_rate")).get(0);
 
-                FieldValue temp = snap.getFields().get("temperature");
-                FieldValue bp = snap.getFields().get("blood_pressure");
-                FieldValue spo2 = snap.getFields().get("blood_oxygen");
-                FieldValue hr = snap.getFields().get("heart_rate");
+                tvTemperature.setText("🌡 Temperature: " + temp.getValue() + "°C");
+                tvHeartRate.setText("❤️ Heart Rate: " + hr.getValue() + " bpm");
+                tvOxygen.setText("🫁 Blood Oxygen: " + spo2.getValue() + "%");
+                tvECG.setText("\uD83D\uDCC9 ECG: " + ecg.getValue());
+                LocalDateTime now = LocalDateTime.now();
 
-                // Set values
-                tvTemperature.setText(nonNull(temp) ? temp.getValue() : "--");
-                tvHeartRate.setText(nonNull(hr) ? hr.getValue() : "--");
-                tvBloodOxygen.setText(nonNull(spo2) ? spo2.getValue() : "--");
-                tvBloodPressure.setText(nonNull(bp) ? bp.getValue() : "--");
-
-                // Format reading times using String.format and XML templates
-                tvTempLastReadingTime.setText(String.format(lastReadingTime,
-                        nonNull(temp) ? temp.getTimestamp() : "--"));
-                tvHeartRateLastReadingTime.setText(String.format(lastReadingTime,
-                        nonNull(hr) ? hr.getTimestamp() : "--"));
-                tvBloodOxygenLastReadingTime.setText(String.format(lastReadingTime,
-                        nonNull(spo2) ? spo2.getTimestamp() : "--"));
-                tvBloodPressureLastReadingTime.setText(String.format(lastReadingTime,
-                        nonNull(bp) ? bp.getTimestamp() : "--"));
-
-                // Format overall last update time
-                String nowTime = java.time.LocalTime.now().toString().substring(0, 8);
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+                String nowTime = now.format(formatter);
                 tvLastUpdateTime.setText(String.format(lastUpdateTime, nowTime));
+                String selected_key = "";
+                switch (selected) {
+                    case "Temperature":
+                        historyList.clear();
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("temperature"))) {
+                            historyList.add(new HistoryItem(fieldValue.getTimestamp(), "Temp: " + fieldValue.getValue() + "°C"));
+                        }
+                        selected_key = "temperature";
+                        break;
+                    case "Heart Rate":
+                        historyList.clear();
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("heart_rate"))) {
+                            historyList.add(new HistoryItem(fieldValue.getTimestamp(), "HR: " + fieldValue.getValue() + " bpm"));
+                        }
+                        selected_key = "heart_rate";
+                        break;
+                    case "Oxygen":
+                        historyList.clear();
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("blood_oxygen"))) {
+                            historyList.add(new HistoryItem(fieldValue.getTimestamp(), "O₂: " + fieldValue.getValue() + "%"));
+                        }
+                        selected_key = "blood_oxygen";
+                        break;
+                    case "ECG":
+                        historyList.clear();
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("ecg"))) {
+                            historyList.add(new HistoryItem(fieldValue.getTimestamp(), "ECG: " + fieldValue.getValue()));
+                        }
+                        selected_key = "ecg";
+                        break;
+                    default:
+                        break;
+                }
+                historyAdapter.notifyDataSetChanged();
+                showGraph(Objects.requireNonNull(snap.getFields().get(selected_key)));
             }
 
             @Override
             public void onFailure(Call<ChannelSnapshot> call, Throwable t) {
                 // handle failure
+
             }
         });
+    }
+
+    private void showGraph(List<FieldValue> fieldValues) {
+
+        List<Entry> entries = new ArrayList<>();
+
+        for (int i = 0; i < fieldValues.size(); i++) {
+            try {
+                float val = Float.parseFloat(fieldValues.get(i).getValue());
+                entries.add(new Entry(i, val));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        LineDataSet dataSet = new LineDataSet(entries, selected + " Last 50");
+        dataSet.setColor(Color.BLUE);
+        dataSet.setValueTextColor(Color.BLACK);
+        dataSet.setCircleColor(Color.RED);
+// Apply theme colors to dataset
+        dataSet.setColor(primaryColor);
+        dataSet.setValueTextColor(primaryColor);
+        dataSet.setCircleColor(accentColor);
+
+// Add a description label to the chart
+        Description description = new Description();
+        description.setText(selected + " Live Data (last 50 samples)");
+        description.setTextSize(12f);
+        description.setTextColor(primaryColor);
+        lineChart.setDescription(description);
+
+        lineChart.setData(new LineData(dataSet));
+        lineChart.invalidate(); // refresh
     }
 
 
@@ -95,20 +174,66 @@ public class MainActivity extends AppCompatActivity {
         return o != null;
     }
 
-    private void initializations() {
+    int accentColor, primaryColor;
 
+    private void initializations() {
+        lineChart = findViewById(R.id.lineChart);
+        primaryColor = ContextCompat.getColor(this, R.color.colorPrimary);
+        accentColor = ContextCompat.getColor(this, R.color.colorAccent);
+        tvECG = findViewById(R.id.tvECG);
+        spinnerFilter = findViewById(R.id.spinnerFilter);
         tvHeartRate = findViewById(R.id.tvHeartRate);
         tvTemperature = findViewById(R.id.tvTemperature);
-        tvBloodPressure = findViewById(R.id.tvBloodPressure);
-        tvBloodOxygen = findViewById(R.id.tvBloodOxygen);
-        tvLastUpdateTime = findViewById(R.id.tvLastUpdateTime);
-        tvTempLastReadingTime = findViewById(R.id.tvTempLastReadingTime);
-        tvBloodOxygenLastReadingTime = findViewById(R.id.tvBloodOxygenLastReadingTime);
-        tvBloodPressureLastReadingTime = findViewById(R.id.tvBloodPressureLastReadingTime);
-        tvHeartRateLastReadingTime = findViewById(R.id.tvHeartRateLastReadingTime);
+        tvGreeting = findViewById(R.id.tvGreeting);
+        tvOxygen = findViewById(R.id.tvOxygen);
+        tvLastUpdateTime = findViewById(R.id.tvLastUpdated);
         lastUpdateTime = getString(R.string.last_update_time);
-        lastReadingTime = getString(R.string.last_reading_time);
+        tvGreeting.setText(getGreetingMessage() + ", Aditi");
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> {
+            getDataFromServer();
+        });
+        adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, options);
+        rvHistory = findViewById(R.id.rvHistory);
+        rvHistory.setLayoutManager(new LinearLayoutManager(this));
 
+        historyList = new ArrayList<>();
+
+        historyAdapter = new HistoryAdapter(historyList);
+        rvHistory.setAdapter(historyAdapter);
+
+        ImageButton btnSettings = findViewById(R.id.btnSettings);
+        btnSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+
+            }
+        });
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerFilter.setAdapter(adapter);
+        spinnerFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                selected = options[position];
+                getDataFromServer();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+    }
+
+    public static String getGreetingMessage() {
+        Calendar calendar = Calendar.getInstance();
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+
+        if (hour < 12) {
+            return "Good Morning";
+        } else if (hour < 17) {
+            return "Good Afternoon";
+        }
+        return "Good Evening";
     }
 
     private void requestNotificationPermission() {
@@ -129,5 +254,25 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+    }
+    Handler handler = new Handler();
+    Runnable runnable;
+    int delay = 5000;
+
+    @Override
+    protected void onResume() {
+        handler.postDelayed(runnable = new Runnable() {
+            public void run() {
+                handler.postDelayed(runnable, delay);
+                getDataFromServer();
+            }
+        }, delay);
+        super.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(runnable); //stop handler when activity not visible super.onPause();
     }
 }

@@ -1,0 +1,20 @@
+<resources>
+    <!-- Primary Colors -->
+    <color name="colorPrimary">#BB86FC</color>
+    <color name="colorPrimaryVariant">#3700B3</color>
+    <color name="colorAccent">#03DAC5</color>
+
+    <!-- Backgrounds -->
+    <color name="bg_main">#121212</color>
+    <color name="card_bg">#1E1E1E</color>
+
+    <!-- Text -->
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#B0B0B0</color>
+
+    <!-- Status Colors -->
+    <color name="temp_color">#FF8A65</color>
+    <color name="heart_color">#F48FB1</color>
+    <color name="oxygen_color">#90CAF9</color>
+    <color name="ecg_color">#81C784</color>
+</resources>
