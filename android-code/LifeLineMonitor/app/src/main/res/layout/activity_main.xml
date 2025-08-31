@@ -91,6 +91,13 @@
                 android:text="📉 ECG: --"
                 android:textColor="@color/text_primary"
                 android:textSize="18sp" />
+            <TextView
+                android:id="@+id/tvBloodPressure"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🩺 Blood Pressure: -- / -- mmHg"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"/>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
     <!-- Last Update Time -->

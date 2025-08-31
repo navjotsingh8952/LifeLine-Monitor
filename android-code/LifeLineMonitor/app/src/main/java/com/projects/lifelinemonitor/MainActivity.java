@@ -43,11 +43,11 @@ import retrofit2.Response;
 public class MainActivity extends AppCompatActivity {
     private LineChart lineChart;
 
-    private TextView tvTemperature, tvHeartRate, tvOxygen;
+    private TextView tvTemperature, tvHeartRate, tvOxygen, tvBloodPressure;
     private TextView tvLastUpdateTime, tvGreeting, tvECG;
     private String lastUpdateTime;
     Spinner spinnerFilter;
-    String[] options = {"Temperature", "Heart Rate", "Oxygen", "ECG"};
+    String[] options = {"Temperature", "Heart Rate", "Oxygen", "ECG", "Blood Pressure"};
     ArrayAdapter<String> adapter;
     String selected;
     private RecyclerView rvHistory;
@@ -81,11 +81,17 @@ public class MainActivity extends AppCompatActivity {
                 FieldValue temp = Objects.requireNonNull(snap.getFields().get("temperature")).get(0);
                 FieldValue spo2 = Objects.requireNonNull(snap.getFields().get("blood_oxygen")).get(0);
                 FieldValue hr = Objects.requireNonNull(snap.getFields().get("heart_rate")).get(0);
+                FieldValue bp = Objects.requireNonNull(snap.getFields().get("blood_pressure")).get(0);
 
                 tvTemperature.setText("🌡 Temperature: " + temp.getValue() + "°C");
                 tvHeartRate.setText("❤️ Heart Rate: " + hr.getValue() + " bpm");
                 tvOxygen.setText("🫁 Blood Oxygen: " + spo2.getValue() + "%");
                 tvECG.setText("\uD83D\uDCC9 ECG: " + ecg.getValue());
+                if (!bp.getValue().isEmpty()) {
+                    String systolic = bp.getValue().split(",")[0];
+                    String diastolic = bp.getValue().split(",")[1];
+                    tvBloodPressure.setText("🩺 Blood Pressure: " + systolic + " / " + diastolic + " mmHg");
+                }
                 LocalDateTime now = LocalDateTime.now();
 
                 DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -120,6 +126,17 @@ public class MainActivity extends AppCompatActivity {
                             historyList.add(new HistoryItem(fieldValue.getTimestamp(), "ECG: " + fieldValue.getValue()));
                         }
                         selected_key = "ecg";
+                        break;
+                    case "Blood Pressure":
+                        historyList.clear();
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("blood_pressure"))) {
+                            if (!fieldValue.getValue().isEmpty()) {
+                                String systolic = fieldValue.getValue().split(",")[0];
+                                String diastolic = fieldValue.getValue().split(",")[1];
+                                historyList.add(new HistoryItem(fieldValue.getTimestamp(), "Blood Pressure: " + systolic + " / " + diastolic + " mmHg"));
+                            }
+                        }
+                        selected_key = "blood_pressure";
                         break;
                     default:
                         break;
@@ -184,11 +201,14 @@ public class MainActivity extends AppCompatActivity {
         spinnerFilter = findViewById(R.id.spinnerFilter);
         tvHeartRate = findViewById(R.id.tvHeartRate);
         tvTemperature = findViewById(R.id.tvTemperature);
+        tvBloodPressure = findViewById(R.id.tvBloodPressure);
         tvGreeting = findViewById(R.id.tvGreeting);
         tvOxygen = findViewById(R.id.tvOxygen);
         tvLastUpdateTime = findViewById(R.id.tvLastUpdated);
         lastUpdateTime = getString(R.string.last_update_time);
-        tvGreeting.setText(getGreetingMessage() + ", Aditi");
+        String role = getIntent().getStringExtra("userRole");
+
+        tvGreeting.setText(getGreetingMessage() + ", " + role);
         findViewById(R.id.btnRefresh).setOnClickListener(v -> {
             getDataFromServer();
         });
@@ -255,6 +275,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
     }
+
     Handler handler = new Handler();
     Runnable runnable;
     int delay = 5000;

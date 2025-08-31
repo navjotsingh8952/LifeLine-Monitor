@@ -9,12 +9,28 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
 public class StaticLoginActivity extends AppCompatActivity {
 
     private EditText etUsername, etPassword;
     private TextView tvError;
-    private final String STATIC_USER = "admin";
-    private final String STATIC_PASS = "12345";
+
+    private static final Map<String, String> USERS = new HashMap<String, String>() {{
+        put("patient1", "Patient 1");
+        put("patient2", "Patient 2");
+        put("doctor", "Doctor");
+        put("nurse", "Nurse");
+    }};
+
+    private static final Map<String, String> PASSWORDS = new HashMap<String, String>() {{
+        put("patient1", "12345");
+        put("patient2", "12345");
+        put("doctor", "12345");
+        put("nurse", "12345");
+    }};
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -31,16 +47,21 @@ public class StaticLoginActivity extends AppCompatActivity {
             public void onClick(View v) {
                 String username = etUsername.getText().toString().trim();
                 String password = etPassword.getText().toString().trim();
+                Intent intent = new Intent(StaticLoginActivity.this, MainActivity.class);
+                String role = USERS.get(username);
 
-                if (username.equals(STATIC_USER) && password.equals(STATIC_PASS)) {
+                if (role != null && PASSWORDS.containsKey(username)
+                        && Objects.equals(PASSWORDS.get(username), password)) {
+
                     tvError.setVisibility(View.GONE);
-                    // Go to dashboard or home
-                    startActivity(new Intent(StaticLoginActivity.this, MainActivity.class));
+                    intent.putExtra("userRole", role);
+                    startActivity(intent);
                     finish();
                 } else {
                     tvError.setText("Invalid username or password");
                     tvError.setVisibility(View.VISIBLE);
                 }
+
             }
         });
     }
