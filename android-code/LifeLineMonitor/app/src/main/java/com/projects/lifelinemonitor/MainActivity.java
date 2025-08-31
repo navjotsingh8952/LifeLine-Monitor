@@ -34,6 +34,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import retrofit2.Call;
@@ -64,6 +65,8 @@ public class MainActivity extends AppCompatActivity {
 
     }
 
+    String selected_key;
+
     private void getDataFromServer() {
         ChannelService channelService = RetrofitClient.getChannelService();
 
@@ -84,20 +87,22 @@ public class MainActivity extends AppCompatActivity {
                 FieldValue bp = Objects.requireNonNull(snap.getFields().get("blood_pressure")).get(0);
 
                 tvTemperature.setText("🌡 Temperature: " + temp.getValue() + "°C");
-                tvHeartRate.setText("❤️ Heart Rate: " + hr.getValue() + " bpm");
+//                tvHeartRate.setText("❤️ Heart Rate: " + hr.getValue() + " bpm");
                 tvOxygen.setText("🫁 Blood Oxygen: " + spo2.getValue() + "%");
                 tvECG.setText("\uD83D\uDCC9 ECG: " + ecg.getValue());
                 if (!bp.getValue().isEmpty()) {
                     String systolic = bp.getValue().split(",")[0];
                     String diastolic = bp.getValue().split(",")[1];
+                    String hrate = bp.getValue().split(",")[2];
                     tvBloodPressure.setText("🩺 Blood Pressure: " + systolic + " / " + diastolic + " mmHg");
+                    tvHeartRate.setText("❤️ Heart Rate: " + hrate + " bpm");
                 }
                 LocalDateTime now = LocalDateTime.now();
 
                 DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
                 String nowTime = now.format(formatter);
                 tvLastUpdateTime.setText(String.format(lastUpdateTime, nowTime));
-                String selected_key = "";
+                selected_key = "";
                 switch (selected) {
                     case "Temperature":
                         historyList.clear();
@@ -108,8 +113,11 @@ public class MainActivity extends AppCompatActivity {
                         break;
                     case "Heart Rate":
                         historyList.clear();
-                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("heart_rate"))) {
-                            historyList.add(new HistoryItem(fieldValue.getTimestamp(), "HR: " + fieldValue.getValue() + " bpm"));
+                        for (FieldValue fieldValue : Objects.requireNonNull(snap.getFields().get("blood_pressure"))) {
+                            if (!fieldValue.getValue().isEmpty()) {
+                                String hrate = fieldValue.getValue().split(",")[2];
+                                historyList.add(new HistoryItem(fieldValue.getTimestamp(), "HR: " + hrate + " bpm"));
+                            }
                         }
                         selected_key = "heart_rate";
                         break;
@@ -142,7 +150,7 @@ public class MainActivity extends AppCompatActivity {
                         break;
                 }
                 historyAdapter.notifyDataSetChanged();
-                showGraph(Objects.requireNonNull(snap.getFields().get(selected_key)));
+                showGraph(Objects.requireNonNull(snap.getFields()));
             }
 
             @Override
@@ -153,13 +161,23 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void showGraph(List<FieldValue> fieldValues) {
+    private void showGraph(Map<String, List<FieldValue>> fieldValuesMap) {
 
         List<Entry> entries = new ArrayList<>();
+        List<FieldValue> fieldValues;
+        if (selected_key.equals("heart_rate") ) {
+            fieldValues = fieldValuesMap.get("blood_pressure");
+        } else {
+            fieldValues = fieldValuesMap.get(selected_key);
+        }
 
         for (int i = 0; i < fieldValues.size(); i++) {
             try {
-                float val = Float.parseFloat(fieldValues.get(i).getValue());
+                String fieldValue = fieldValues.get(i).getValue();
+                if (selected_key.equals("heart_rate")) {
+                    fieldValue = fieldValue.split(",")[2];
+                }
+                float val = Float.parseFloat(fieldValue);
                 entries.add(new Entry(i, val));
             } catch (NumberFormatException ignored) {
             }
